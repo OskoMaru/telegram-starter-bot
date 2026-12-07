@@ -1,24 +1,44 @@
-// Your bot's behaviour. Add commands here; grammY's docs (grammy.dev) cover
-// keyboards, sessions, files, inline queries and everything else.
 
-import { InlineKeyboard } from "grammy"
+const { randomInt } = require("crypto");
 
-export function registerCommands(bot) {
-  bot.command("start", (ctx) =>
-    ctx.reply(`Hi ${ctx.from?.first_name ?? "there"}. I am alive and hosted on FadeHost. Send /help to see what I can do.`, {
-      reply_markup: new InlineKeyboard().text("Ping me", "ping"),
-    }),
-  )
+const codes = new Map();
 
-  bot.command("help", (ctx) =>
-    ctx.reply(["Commands:", "/start  say hello", "/help   this list", "/ping   check I am awake", "/id     show chat and user ids", "", "Send me any text and I echo it back."].join("\n")),
-  )
+module.exports = function registerCommands(bot) {
+  bot.command("start", (ctx) => {
+    ctx.reply(
+      "Welcome! Use /generate to create a temporary verification code for your own app."
+    );
+  });
 
-  bot.command("ping", (ctx) => ctx.reply("pong"))
+  bot.command("generate", (ctx) => {
+    const userId = String(ctx.from.id);
+    const code = String(randomInt(100000, 1000000));
 
-  bot.command("id", (ctx) => ctx.reply(`Chat id: ${ctx.chat.id}\nYour id: ${ctx.from?.id ?? "unknown"}`))
+    codes.set(userId, {
+      code,
+      expires: Date.now() + 5 * 60 * 1000
+    });
 
-  bot.callbackQuery("ping", (ctx) => ctx.answerCallbackQuery({ text: "pong" }))
+    ctx.reply(
+      `Your verification code is ${code}. It expires in 5 minutes.`
+    );
+  });
 
-  bot.on("message:text", (ctx) => ctx.reply(ctx.message.text))
-}
+  bot.command("verify", (ctx) => {
+    const userId = String(ctx.from.id);
+    const suppliedCode = ctx.match.trim();
+    const saved = codes.get(userId);
+
+    if (!saved || Date.now() > saved.expires) {
+      codes.delete(userId);
+      return ctx.reply("No active code. Generate a new one with /generate.");
+    }
+
+    if (saved.code !== suppliedCode) {
+      return ctx.reply("Incorrect code. Try again.");
+    }
+
+    codes.delete(userId);
+    ctx.reply("Verification successful!");
+  });
+};
